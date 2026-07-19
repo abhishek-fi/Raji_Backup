@@ -1,0 +1,59 @@
+orgId = 869139178;
+jobId = Job_ID;
+// Search all matching tickets ordered by created time
+searchResponse = invokeurl
+[
+	url :"https://desk.zoho.com/api/v1/tickets/search?limit=100&sortBy=createdTime&customField1=cf_job_id:" + jobId + "&customField2=cf_carrier:" + Carrier + "&customField3=cf_cub_classification:" + Sub_Classification + "&customField4=classification:" + Classification
+	type :GET
+	headers:{"orgId":orgId}
+	connection:"sandbox_connection"
+];
+info "Search Response: " + searchResponse;
+ticketsList = searchResponse.get("data");
+eligibleTicket = null;
+if(ticketsList != null && ticketsList.size() > 0)
+{
+	for each  ticket in ticketsList
+	{
+		ticketId = ticket.get("id");
+		ticketStatus = ticket.get("status");
+		// Skip current ticket and closed tickets
+		if(ticketId != Ticket_Id.toString() && ticketStatus == "Open")
+		{
+			eligibleTicket = ticket;
+			break;
+		}
+	}
+}
+if(eligibleTicket != null)
+{
+	primaryTicketId = eligibleTicket.get("id");
+	primaryTicket_Number = eligibleTicket.get("ticketNumber");
+	info "Eligible open duplicate ticket found: " + primaryTicketId;
+	mergeMap = Map();
+	mergeMap.put("ids",list(Ticket_Id.toString()));
+	mergeResponse = invokeurl
+	[
+		url :"https://desk.zoho.com/api/v1/tickets/" + primaryTicketId + "/merge"
+		type :POST
+		parameters:mergeMap.toString()
+		headers:{"orgId":orgId}
+		connection:"sandbox_connection"
+	];
+	info "Merge Response: " + mergeResponse;
+	if(mergeResponse != null)
+	{
+		ticketUrl = "https://desk.zoho.com/agent/bigpost11729208127939/big-post-customer-service/tickets/details/" + primaryTicketId;
+		sendmail
+		[
+			from :zoho.adminuserid
+			to :"shubhangipendam18@gmail.com"
+			subject :"Ticket Merged Notification"
+			message :"<div style='font-family:Arial,sans-serif;background:#f6f8fb;padding:24px;'>" + "<div style='max-width:620px;margin:auto;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e5e7eb;'>" + "<div style='background:#2563eb;color:#ffffff;padding:18px 24px;font-size:20px;font-weight:bold;'>Ticket Merged Successfully</div>" + "<div style='padding:24px;color:#111827;font-size:14px;line-height:1.6;'>" + "<p>Hello,</p>" + "<p>The newly created ticket has been merged with the earliest available open ticket matching the same Job ID, Carrier, Classification, and Sub-Classification.</p>" + "<table style='width:100%;border-collapse:collapse;margin:18px 0;'>" + "<tr><td style='padding:10px;background:#f9fafb;border:1px solid #e5e7eb;'><b>Merged Ticket ID</b></td><td style='padding:10px;border:1px solid #e5e7eb;'>#" + Ticket_Number + "</td></tr>" + "<tr><td style='padding:10px;background:#f9fafb;border:1px solid #e5e7eb;'><b>Primary Ticket ID</b></td><td style='padding:10px;border:1px solid #e5e7eb;'>#" + primaryTicket_Number + "</td></tr>" + "</table>" + "<p style='text-align:center;margin:28px 0;'>" + "<a href='" + ticketUrl + "' style='background:#2563eb;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:bold;display:inline-block;'>Open Primary Ticket</a>" + "</p>" + "<p style='color:#6b7280;font-size:13px;'>This is an automated notification from Zoho Desk.</p>" + "</div></div></div>"
+		]
+	}
+}
+else
+{
+	info "No eligible open duplicate ticket found. Merge skipped.";
+}
